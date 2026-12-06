@@ -1,0 +1,47 @@
+name: Generate PowerPoint previews
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: powerpoint-previews
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libreoffice-impress poppler-utils python3-pil fonts-liberation fonts-dejavu
+      - name: Generate previews
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: /usr/bin/python3 generate_previews.py
+      - name: Commit images
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add previews
+          git diff --cached --quiet || git commit -m 'Update PowerPoint slide previews'
+          git push
+      - uses: actions/configure-pages@v5
+      - name: Stage website
+        run: |
+          mkdir -p site
+          cp index.html site/
+          cp -r previews site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
